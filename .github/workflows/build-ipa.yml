@@ -54,6 +54,22 @@ jobs:
           echo "--- SDKs ---"
           xcodebuild -showsdks
 
+      - name: Fetch iPhoneOS 27.2 SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Xcode 26.6 only ships iOS 26.5's SDK. The Terminus source needs the
+          # iOS 27 SDK headers (e.g. sizeof(vm_statistics64) == 416 assertions),
+          # so sparse-clone just iPhoneOS27.2.sdk from the public mirror.
+          git clone --depth 1 --filter=blob:none --sparse \
+            https://github.com/xybp888/iOS-SDKs.git "$RUNNER_TEMP/ios-sdks"
+          cd "$RUNNER_TEMP/ios-sdks"
+          git sparse-checkout set iPhoneOS27.2.sdk
+          SDK="$RUNNER_TEMP/ios-sdks/iPhoneOS27.2.sdk"
+          test -f "$SDK/SDKSettings.plist"
+          echo "IOS27_SDK=$SDK" >> "$GITHUB_ENV"
+          du -sh "$SDK"
+
       - name: Build Terminus test app (unsigned, arm64 + arm64e)
         shell: bash
         run: |
@@ -62,8 +78,7 @@ jobs:
             -project Terminus.xcodeproj \
             -target Terminus \
             -configuration Release \
-            -sdk iphoneos \
-            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            -sdk "$IOS27_SDK" \
             ARCHS="arm64 arm64e" \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out" \
@@ -87,8 +102,7 @@ jobs:
             -project demo/Demo.xcodeproj \
             -target Demo \
             -configuration Release \
-            -sdk iphoneos \
-            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
+            -sdk "$IOS27_SDK" \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out-demo" \
             CODE_SIGNING_ALLOWED=NO \
