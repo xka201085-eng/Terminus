@@ -1,0 +1,142 @@
+name: Build unsigned Terminus + Demo IPAs
+
+# 手动运行：Actions -> Build unsigned Terminus + Demo IPAs -> Run workflow
+# （往 main 推送对本文件的修改也会触发一次构建）
+on:
+  workflow_dispatch:
+    inputs:
+      xcode:
+        description: "Xcode Developer 目录（xcode-27 runner 上的路径）"
+        required: false
+        default: "/Applications/Xcode_27.2.app/Contents/Developer"
+        type: string
+  push:
+    paths:
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ipas:
+    # GitHub 官方自带 Xcode 27 的 arm64 runner（不用 Mac）
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          REQUESTED='${{ inputs.xcode }}'
+          if [ -z "$REQUESTED" ]; then
+            REQUESTED=/Applications/Xcode_27.2.app/Contents/Developer
+          fi
+          if [ ! -d "$REQUESTED" ]; then
+            echo "::warning::Requested Xcode not found: $REQUESTED"
+            echo "Installed Xcode apps:"
+            ls -d /Applications/Xcode*.app || true
+            REQUESTED=/Applications/Xcode.app/Contents/Developer
+          fi
+          echo "Using: $REQUESTED"
+          sudo xcode-select -s "$REQUESTED"
+          xcodebuild -version
+          echo "--- SDKs ---"
+          xcodebuild -showsdks
+
+      - name: Build Terminus test app (unsigned, arm64 + arm64e)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Terminus.xcodeproj \
+            -target Terminus \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS="arm64 arm64e" \
+            ONLY_ACTIVE_ARCH=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/out" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee xcodebuild.log
+          test -d out/Terminus.app
+          echo "--- Terminus binary ---"
+          file out/Terminus.app/Terminus
+          lipo -info out/Terminus.app/Terminus
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' out/Terminus.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' out/Terminus.app/Info.plist
+
+      - name: Build Demo app (unsigned, arm64e)
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
+            -target Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            ONLY_ACTIVE_ARCH=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/out-demo" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee -a xcodebuild.log
+          test -d out-demo/Demo.app
+          echo "--- Demo binary ---"
+          file out-demo/Demo.app/Demo
+          lipo -info out-demo/Demo.app/Demo
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' out-demo/Demo.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' out-demo/Demo.app/Info.plist
+
+      - name: Package unsigned IPAs
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf Payload Terminus-unsigned.ipa Demo-unsigned.ipa sha256sums.txt
+          mkdir -p Payload
+          cp -R out/Terminus.app Payload/Terminus.app
+          zip -qry Terminus-unsigned.ipa Payload
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R out-demo/Demo.app Payload/Demo.app
+          zip -qry Demo-unsigned.ipa Payload
+          rm -rf Payload
+          shasum -a 256 Terminus-unsigned.ipa Demo-unsigned.ipa | tee sha256sums.txt
+          ls -lh Terminus-unsigned.ipa Demo-unsigned.ipa
+
+      - name: Upload Terminus IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Terminus-unsigned-ipa
+          path: Terminus-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Demo IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Demo-unsigned-ipa
+          path: Demo-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload checksums and build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-and-sha256
+          path: |
+            sha256sums.txt
+            xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 14
