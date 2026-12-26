@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       xcode:
-        description: "Xcode Developer 目录（xcode-27 runner 上的路径）"
+        description: "Xcode Developer 目录（macos-26 runner 上的路径）"
         required: false
-        default: "/Applications/Xcode_27.2.app/Contents/Developer"
+        default: "/Applications/Xcode.app/Contents/Developer"
         type: string
   push:
     paths:
@@ -23,8 +23,10 @@ concurrency:
 
 jobs:
   build-ipas:
-    # GitHub 官方自带 Xcode 27 的 arm64 runner（不用 Mac）
-    runs-on: xcode-27
+    # GitHub 官方的 macOS 26 arm64 runner（默认 Xcode 26.6 / iOS 26.5 SDK）。
+    # xcode-27 runner 在 2026-12 容量紧张（排队 15 分钟后 "not acquired"），
+    # 所以用 macos-26 + 把部署目标降到 26.0；App 在 iOS 27 设备上照样能跑。
+    runs-on: macos-26
     timeout-minutes: 60
 
     steps:
@@ -37,7 +39,7 @@ jobs:
           set -euo pipefail
           REQUESTED='${{ inputs.xcode }}'
           if [ -z "$REQUESTED" ]; then
-            REQUESTED=/Applications/Xcode_27.2.app/Contents/Developer
+            REQUESTED=/Applications/Xcode.app/Contents/Developer
           fi
           if [ ! -d "$REQUESTED" ]; then
             echo "::warning::Requested Xcode not found: $REQUESTED"
@@ -60,6 +62,7 @@ jobs:
             -target Terminus \
             -configuration Release \
             -sdk iphoneos \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             ARCHS="arm64 arm64e" \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out" \
@@ -84,6 +87,7 @@ jobs:
             -target Demo \
             -configuration Release \
             -sdk iphoneos \
+            IPHONEOS_DEPLOYMENT_TARGET=26.0 \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out-demo" \
             CODE_SIGNING_ALLOWED=NO \
