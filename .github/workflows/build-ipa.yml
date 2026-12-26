@@ -67,8 +67,16 @@ jobs:
           git sparse-checkout set iPhoneOS27.2.sdk
           SDK="$RUNNER_TEMP/ios-sdks/iPhoneOS27.2.sdk"
           test -f "$SDK/SDKSettings.plist"
-          echo "IOS27_SDK=$SDK" >> "$GITHUB_ENV"
           du -sh "$SDK"
+          # xcodebuild refuses an out-of-tree -sdk path. Install it beside
+          # Xcode's own iPhoneOS SDKs so `-sdk iphoneos27.2` resolves.
+          DEV_DIR="$(xcode-select -p)"
+          SDK_DEST="$DEV_DIR/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS27.2.sdk"
+          sudo rm -rf "$SDK_DEST"
+          sudo cp -R "$SDK" "$SDK_DEST"
+          echo "IOS27_SDK=$SDK_DEST" >> "$GITHUB_ENV"
+          ls -ld "$SDK_DEST"
+          xcodebuild -showsdks | grep -E 'iphoneos|iOS' || true
 
       - name: Build Terminus test app (unsigned, arm64 + arm64e)
         shell: bash
@@ -78,7 +86,7 @@ jobs:
             -project Terminus.xcodeproj \
             -target Terminus \
             -configuration Release \
-            -sdk "$IOS27_SDK" \
+            -sdk iphoneos27.2 \
             ARCHS="arm64 arm64e" \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out" \
@@ -102,7 +110,7 @@ jobs:
             -project demo/Demo.xcodeproj \
             -target Demo \
             -configuration Release \
-            -sdk "$IOS27_SDK" \
+            -sdk iphoneos27.2 \
             ONLY_ACTIVE_ARCH=NO \
             CONFIGURATION_BUILD_DIR="$PWD/out-demo" \
             CODE_SIGNING_ALLOWED=NO \
