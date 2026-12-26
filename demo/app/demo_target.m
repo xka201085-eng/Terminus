@@ -35,5 +35,12 @@ RCDemoTarget RCDemoCurrentTarget(NSString **machineOut, NSString **buildOut)
         [build isEqualToString:@"24A446"]) {
         return RCDemoTargetX1Phone24A446;
     }
+    if (([machine isEqualToString:@"iPhone18,1"] ||
+         [machine isEqualToString:@"iPhone18,2"]) &&
+        [build isEqualToString:@"24B156"]) {
+        // Shared 24B156 kernelcache. Reuses the X1 (RunDuo) RemoteCall path;
+        // the exact-build offsets are selected in offsets_24a94425.h.
+        return RCDemoTargetX1Phone24A446;
+    }
     return RCDemoTargetUnsupported;
 }
