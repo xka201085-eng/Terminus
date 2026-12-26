@@ -68,6 +68,27 @@ jobs:
           SDK="$RUNNER_TEMP/ios-sdks/iPhoneOS27.2.sdk"
           test -f "$SDK/SDKSettings.plist"
           du -sh "$SDK"
+          # Xcode 26.6's linker doesn't know the arm64e.x1-ios architecture
+          # token that the iOS 27 SDK's TBD files list. Strip just that token
+          # (the arm64e slice stays in every TBD). Same sanitize as the local
+          # Windows build, where LLVM 19 lld rejected the same token.
+          python3 - "$SDK" <<'PY'
+          import os, re, sys
+          root = sys.argv[1]
+          changed = 0
+          for d, _, fs in os.walk(root):
+              for f in fs:
+                  if not f.endswith('.tbd'):
+                      continue
+                  p = os.path.join(d, f)
+                  s = open(p, 'r', encoding='utf-8').read()
+                  if 'arm64e.x1-ios' in s:
+                      s = re.sub(r'arm64e\.x1-ios,\s*', '', s)
+                      s = re.sub(r',\s*arm64e\.x1-ios', '', s)
+                      open(p, 'w', encoding='utf-8').write(s)
+                      changed += 1
+          print('scrubbed arm64e.x1-ios from', changed, 'TBD files')
+          PY
           # xcodebuild refuses an out-of-tree -sdk path. Install it beside
           # Xcode's own iPhoneOS SDKs so `-sdk iphoneos27.2` resolves.
           DEV_DIR="$(xcode-select -p)"
