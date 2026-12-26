@@ -23,10 +23,11 @@ concurrency:
 
 jobs:
   build-ipas:
-    # GitHub 官方的 macOS 26 arm64 runner（默认 Xcode 26.6 / iOS 26.5 SDK）。
-    # xcode-27 runner 在 2026-12 容量紧张（排队 15 分钟后 "not acquired"），
-    # 所以用 macos-26 + 把部署目标降到 26.0；App 在 iOS 27 设备上照样能跑。
-    runs-on: macos-26
+    # GitHub 官方的 macOS 26 Intel (x64) runner（默认 Xcode 26.6 / iOS 26.5 SDK）。
+    # xcode-27 和 macos-26 (arm64) 在 2026-12-26 都遇到 macOS arm64 容量短缺，
+    # 排队 15 分钟后 "not acquired"；Intel 的 macos-26-intel 不受那条限制。
+    # 部署目标降到 26.0；App 在 iOS 27 设备上照样能跑。
+    runs-on: macos-26-intel
     timeout-minutes: 60
 
     steps:
